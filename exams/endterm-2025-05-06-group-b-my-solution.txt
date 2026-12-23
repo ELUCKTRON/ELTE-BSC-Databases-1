@@ -1,0 +1,279 @@
+SAEED FATHALLAH KHANLOOBRISE  - XXXXXX 
+--..............................1............................
+
+CREATE OR REPLACE PROCEDURE add_commission2(p INTEGER) IS
+    CURSOR emp_cursor IS
+        SELECT e.* FROM emp e
+        JOIN sal_cat s ON e.sal BETWEEN s.lowest_sal AND s.highest_sal
+        WHERE s.category = p
+        ORDER BY e.ename;
+
+    employee emp_cursor%ROWTYPE;
+    counter NUMBER := 1;
+    increment NUMBER;
+BEGIN
+    FOR employee IN emp_cursor LOOP
+        IF employee.comm IS NULL THEN
+            increment := counter * 1000;
+        ELSE
+            increment := counter * employee.comm;
+        END IF;
+
+        UPDATE emp
+        SET sal = sal + increment
+        WHERE empno = employee.empno;
+
+        counter := counter + 1;
+    END LOOP;
+
+    DECLARE
+        avg_sal NUMBER;
+    BEGIN
+        SELECT ROUND(AVG(sal), 2) INTO avg_sal FROM emp;
+        DBMS_OUTPUT.PUT_LINE('New average sal: ' || avg_sal);
+    END;
+
+    ROLLBACK;
+END;
+/
+
+
+ SET SERVEROUTPUT ON;
+ EXECUTE add_commission2(4);
+
+----New average sal: 2672.06
+
+
+-- ....................................2.......................................
+CREATE OR REPLACE PROCEDURE common_primes(n1 INTEGER, n2 INTEGER) IS
+    output_str VARCHAR2(1000) := '';
+
+    FUNCTION isPrim(x IN NUMBER) RETURN BOOLEAN IS
+    BEGIN
+        IF x <= 1 THEN
+            RETURN FALSE;
+        END IF;
+
+        FOR i IN 2 .. FLOOR(SQRT(x)) LOOP
+            IF MOD(x, i) = 0 THEN
+                RETURN FALSE;
+            END IF;
+        END LOOP;
+
+        RETURN TRUE;
+    END;
+BEGIN
+    FOR i IN 2 .. LEAST(n1, n2) LOOP
+        IF isPrim(i) AND MOD(n1, i) = 0 AND MOD(n2, i) = 0 THEN
+            IF output_str != '' THEN
+                output_str := output_str || ',';
+            END IF;
+            output_str := output_str || TO_CHAR(i) || ',';
+        END IF;
+    END LOOP;
+
+    DBMS_OUTPUT.PUT_LINE('Common prime divisors: ' || output_str);
+END;
+/
+
+
+SET SERVEROUTPUT ON;
+EXECUTE common_primes(218790, 266475);
+
+
+--Common prime divisors: 3,5,11,17,
+-- asked professor said its ok that i have , at the end
+
+--...............................3.....................................
+
+CREATE OR REPLACE PROCEDURE sal_mod
+IS 
+    CURSOR emp_cursor IS 
+        SELECT 
+            e1.deptno,
+            e1.empno,
+            e2.n,
+            e2.earliest_hire
+        FROM emp e1
+        JOIN (
+            SELECT 
+                deptno,
+                COUNT(empno) AS n,
+                MIN(hiredate) AS earliest_hire
+            FROM emp
+            GROUP BY deptno
+        ) e2
+        ON e1.deptno = e2.deptno
+        WHERE e1.hiredate = e2.earliest_hire;
+
+    employee emp_cursor%ROWTYPE;
+BEGIN
+    FOR employee IN emp_cursor LOOP
+        UPDATE emp 
+        SET sal = sal + (employee.n - 1) * 100 
+        WHERE empno = employee.empno;
+    END LOOP;
+
+    DECLARE
+        avg_sal NUMBER;
+    BEGIN
+        SELECT ROUND(AVG(sal), 2) INTO avg_sal FROM emp;
+        DBMS_OUTPUT.PUT_LINE('New average salary: ' || avg_sal);
+    END;
+
+    ROLLBACK;
+END;
+/
+
+ SET SERVEROUTPUT ON;
+ EXECUTE sal_mod;
+
+-- New average salary: 2242.65
+
+-- ...............................................4..............
+
+CREATE OR REPLACE PROCEDURE primes2(n INTEGER) IS
+    TYPE num_table IS TABLE OF NUMBER INDEX BY PLS_INTEGER;
+    primes num_table;
+    counter INTEGER := 1;
+    sum_primes INTEGER := 0;
+
+    FUNCTION is_prime(x INTEGER) RETURN BOOLEAN IS
+    BEGIN
+        IF x < 2 THEN RETURN FALSE; END IF;
+        FOR i IN 2 .. FLOOR(SQRT(x)) LOOP
+            IF MOD(x, i) = 0 THEN RETURN FALSE; END IF;
+        END LOOP;
+        RETURN TRUE;
+    END;
+BEGIN
+    FOR i IN 2 .. n - 1 LOOP
+        IF is_prime(i) THEN
+            primes(counter) := i;
+            sum_primes := sum_primes + i;
+            counter := counter + 1;
+        END IF;
+    END LOOP;
+
+    IF primes.COUNT MOD 2 = 0 THEN
+        DBMS_OUTPUT.PUT_LINE('Middle primes: ' || primes(primes.COUNT / 2) || ', ' || primes(primes.COUNT / 2 + 1));
+    ELSE
+        DBMS_OUTPUT.PUT_LINE('Middle prime: ' || primes((primes.COUNT + 1) / 2));
+    END IF;
+
+    DBMS_OUTPUT.PUT_LINE('Sum of primes: ' || sum_primes);
+END;
+/
+
+ 
+ SET SERVEROUTPUT ON;
+ EXECUTE primes2(101);
+ 
+ --Middle prime: 41
+--Sum of primes: 1060
+
+ EXECUTE primes2(102);
+--Middle primes: 41, 43
+--Sum of primes: 1161
+
+--........................................5 ...............
+
+CREATE OR REPLACE FUNCTION sum_of3(p_char VARCHAR2) RETURN VARCHAR2 IS
+    myResult NUMBER := 0;
+    nextPosition NUMBER;
+    currentPosition NUMBER := 1;
+    currentNumber NUMBER;
+    resultString VARCHAR2(200);
+BEGIN
+    LOOP
+        nextPosition := INSTR(p_char, '+', currentPosition);
+
+        IF nextPosition = 0 THEN
+            BEGIN
+                currentNumber := TO_NUMBER(REPLACE(TRIM(SUBSTR(p_char, currentPosition)), ',', '.'));
+            EXCEPTION
+                WHEN OTHERS THEN
+                    currentNumber := 0;
+            END;
+            myResult := NVL(myResult, 0) + NVL(currentNumber, 0);
+            EXIT;
+        END IF;
+
+        BEGIN
+            currentNumber := TO_NUMBER(REPLACE(TRIM(SUBSTR(p_char, currentPosition, nextPosition - currentPosition)), ',', '.'));
+        EXCEPTION
+            WHEN OTHERS THEN
+                currentNumber := 0;
+        END;
+
+        myResult := NVL(myResult, 0) + NVL(currentNumber, 0);
+        currentPosition := nextPosition + 1;
+    END LOOP;
+
+    BEGIN
+        resultString := TO_CHAR(myResult) || ' --> ' || TO_CHAR(ROUND(SQRT(myResult), 2));
+    EXCEPTION
+        WHEN OTHERS THEN
+            resultString := TO_CHAR(myResult) || ' --> ' || SQLERRM;
+    END;
+
+    RETURN resultString;
+END;
+/
+
+
+ SELECT sum_of3('1+ -21 + bubu + y1 + 2 + -1 + 25.5 + ') FROM dual;
+ --6.5 --> 2.55
+ SELECT sum_of3('1+ -21 + bubu + y1 + 2 + -1 + 25,5 + ') FROM dual;
+ -- changed the , to . result : 6.5 --> 2.55
+ SELECT sum_of3('1+ -29 + bubu + y1 + 2 + -1 + 25,5 + ') FROM dual;
+ -- for negative : -1.5 --> ORA-06502: PL/SQL: numeric or value error
+
+
+--.............................6 .................
+
+CREATE OR REPLACE PROCEDURE char_not_in(p VARCHAR2) IS
+    CURSOR people IS
+        SELECT * FROM parentof;
+
+    is_good BOOLEAN;
+BEGIN
+    FOR rec IN people LOOP
+        is_good := TRUE;
+
+        FOR anc IN (
+            SELECT name FROM parentof
+            CONNECT BY PRIOR name = parent
+            START WITH name = rec.name
+        ) LOOP
+            IF INSTR(UPPER(anc.name), UPPER(p)) > 0 THEN
+                is_good := FALSE;
+                EXIT;
+            END IF;
+        END LOOP;
+
+        IF is_good THEN
+            DBMS_OUTPUT.PUT_LINE('Name is : ' || rec.name || ', his Money: ' || rec.money);
+        END IF;
+    END LOOP;
+END;
+/
+
+ SET SERVEROUTPUT ON;
+ EXECUTE char_not_in('B');
+-- 
+--Name is : GEDEON, his Money: 120000
+--Name is : GERGO, his Money: 133000
+--Name is : KAROLY, his Money: 138000
+--Name is : IMRE, his Money: 130000
+--Name is : ELEK, his Money: 152000
+--Name is : GIZIKE, his Money: 132000
+--Name is : PETER, his Money: 143000
+--Name is : PAL, his Money: 133000
+--Name is : MARCSA, his Money: 177000
+--Name is : SIMEON, his Money: 154000
+--Name is : VENCEL, his Money: 153000
+--Name is : ESZTER, his Money: 170000
+--Name is : VILMOS, his Money: 187000
+--Name is : GIZI, his Money: 100000
+
