@@ -75,6 +75,111 @@ For `Vehicle(vin, make)` with subclass `Truck(load)`:
 | object-oriented | `Vehicle(vin, make)` for non-trucks, `Truck(vin, make, load)` | queries only about trucks |
 | NULLs | one `Vehicle(vin, make, load)`, load NULL for non-trucks | saving space when few attributes are NULL |
 
+## Tables with keys
+The keys of the diagram become constraints in `CREATE TABLE`. The database then checks every `INSERT`, `UPDATE` and `DELETE`.
+
+| Constraint | The database guarantees |
+|---|---|
+| `PRIMARY KEY` | values are different and never NULL, one per table |
+| `UNIQUE` | values are different, NULL is allowed, several per table |
+| `NOT NULL` | a value must be given |
+| `CHECK (condition)` | the condition is not false for any row |
+| `FOREIGN KEY ... REFERENCES` | the value exists in the other table, or it is NULL |
+
+A constraint on one column can stand right after the column. A key of several columns must be written at the end of the table. A name after `CONSTRAINT` is optional, but it makes the error message easy to read.
+
+> **Example (Student, Professor, Course, Takes in Oracle).** `Advises` is many-one, so it is the column `advisor` in Student. `Takes` is many-many, so it has its own table.
+
+```sql
+CREATE TABLE Professor (
+  pid     NUMBER(6)    PRIMARY KEY,
+  name    VARCHAR2(40) NOT NULL,
+  email   VARCHAR2(60) UNIQUE
+);
+CREATE TABLE Student (
+  id      NUMBER(6)    PRIMARY KEY,
+  name    VARCHAR2(40) NOT NULL,
+  advisor NUMBER(6)    REFERENCES Professor(pid) ON DELETE SET NULL
+);
+CREATE TABLE Course (
+  code    VARCHAR2(10) PRIMARY KEY,
+  title   VARCHAR2(60) NOT NULL
+);
+CREATE TABLE Takes (
+  id      NUMBER(6),
+  code    VARCHAR2(10),
+  grade   NUMBER(1),
+  CONSTRAINT takes_pk PRIMARY KEY (id, code),
+  CONSTRAINT takes_student_fk FOREIGN KEY (id)
+    REFERENCES Student(id) ON DELETE CASCADE,
+  CONSTRAINT takes_course_fk FOREIGN KEY (code)
+    REFERENCES Course(code),
+  CONSTRAINT takes_grade_ck CHECK (grade BETWEEN 1 AND 5)
+);
+```
+
+### Which key for which part of the diagram
+| E/R diagram | Keys in the tables |
+|---|---|
+| entity set | the underlined attributes are the primary key |
+| many-many | primary key = both keys together, each one a foreign key |
+| many-one, merged | foreign key on the "many" side (exactly one: `NOT NULL`) |
+| one-one, merged | foreign key plus `UNIQUE` |
+| weak entity set | primary key = own key + foreign key to the supporting set |
+| subclass, E/R style | the primary key is also a foreign key to the superclass |
+| subclass, object-oriented | own primary key each, no foreign key between them |
+
+> **Example (weak entity set and subclass).** The column is called `room_no`, because `number` is a reserved word in Oracle.
+
+```sql
+CREATE TABLE Building (name VARCHAR2(20) PRIMARY KEY);
+CREATE TABLE Room (
+  building VARCHAR2(20) REFERENCES Building(name) ON DELETE CASCADE,
+  room_no  NUMBER(4),
+  capacity NUMBER(4) CHECK (capacity > 0),
+  PRIMARY KEY (building, room_no)
+);
+CREATE TABLE Vehicle (vin VARCHAR2(17) PRIMARY KEY, make VARCHAR2(20));
+CREATE TABLE Truck (
+  vin  VARCHAR2(17) PRIMARY KEY REFERENCES Vehicle(vin) ON DELETE CASCADE,
+  load NUMBER(6)
+);
+```
+
+### What the database refuses
+Professor 1, student 10 with advisor 1, course `DB1` and the row `(10, 'DB1', 4)` in Takes are stored.
+
+| Statement | Result |
+|---|---|
+| second student with `id` 10 | refused, key exists (ORA-00001) |
+| student without a name | refused, NULL (ORA-01400) |
+| grade 7 in Takes | refused, check (ORA-02290) |
+| student with advisor 99 | refused, no such professor (ORA-02291) |
+| delete course `DB1` | refused, Takes still uses it (ORA-02292) |
+| delete professor 1 | works, the advisor of student 10 becomes NULL |
+| delete student 10 | works, the rows of student 10 in Takes are deleted too |
+
+> **Rule (deleting a row that others point to).** Without an `ON DELETE` part the delete is refused. `ON DELETE CASCADE` deletes the pointing rows too, `ON DELETE SET NULL` keeps them and sets their foreign key to NULL. Oracle has no `ON UPDATE CASCADE`: a key that is in use cannot simply be changed.
+
+### Order of the tables
+> **Method.** Create first the tables that others point to: Professor and Course, then Student, then Takes. Drop in the opposite order: Takes, Student, Course, Professor. `INSERT` follows the order of creating.
+
+- If a table is dropped too early, Oracle refuses it (ORA-02449). `DROP TABLE Professor CASCADE CONSTRAINTS` drops it together with the foreign keys that point to it. The rows of the other tables stay.
+- If two tables point to each other, create both without one of the foreign keys and add it afterwards:
+
+```sql
+ALTER TABLE Student ADD CONSTRAINT student_advisor_fk
+  FOREIGN KEY (advisor) REFERENCES Professor(pid);
+```
+
+> **Mistake.** Writing `PRIMARY KEY` after two columns. A table has only one primary key, a key of two columns is `PRIMARY KEY (id, code)`.
+
+> **Mistake.** A foreign key to a column that is not a `PRIMARY KEY` or `UNIQUE`, or with another data type. If the other key has two columns, the foreign key needs both of them in one constraint: `FOREIGN KEY (building, room_no) REFERENCES Room(building, room_no)`.
+
+> **Mistake.** `ON DELETE SET NULL` on a column that is `NOT NULL` or part of the primary key. The delete then fails.
+
+> **Pitfall.** `CHECK (grade BETWEEN 1 AND 5)` accepts NULL, because the condition is then unknown and not false. If a value is needed, add `NOT NULL`.
+
 ## In one minute
 - Rectangles = entity sets, ovals = attributes, diamonds = relationships.
 - Arrows show many-one (into the "one" side), arrows both ways one-one, rounded arrow "exactly one".
@@ -83,3 +188,4 @@ For `Vehicle(vin, make)` with subclass `Truck(load)`:
 - Design rules: no redundancy, few weak sets, attribute instead of entity set when nothing more is known.
 - Translation: entity set to relation, relationship to relation of keys plus own attributes; merge many-one relationships into the "many" side only.
 - Subclasses: E/R style, object-oriented, or one table with NULLs.
+- Tables: every table gets a `PRIMARY KEY`, every reference a `FOREIGN KEY`; create the table that is pointed to first and drop it last.

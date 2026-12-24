@@ -63,7 +63,7 @@ $$\pi_{name}(R) \setminus \pi_{r1.name}(\sigma_{r1.val < r2.val}(\rho_{r1}(R) \t
 > **Example.** Highest-scoring players in `Score(player, pts)`: all players minus `SELECT a.player FROM Score a, Score b WHERE a.pts < b.pts`.
 
 ## From SQL to algebra
-A single-block SQL query maps to $\pi_{SELECT}(\sigma_{WHERE}(\rho_{a}(R) \times \rho_{b}(S)))$; aliases become $\rho$, MINUS/UNION/INTERSECT become $\setminus, \cup, \cap$.
+A single-block SQL query maps to $`\pi_{SELECT}(\sigma_{WHERE}(\rho_{a}(R) \times \rho_{b}(S)))`$; aliases become $\rho$, MINUS/UNION/INTERSECT become $\setminus, \cup, \cap$.
 
 ## Methods
 - At least k values per person: k-fold self-join with pairwise `<>`.
